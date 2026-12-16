@@ -901,7 +901,8 @@
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      touch-action: pan-y;
+      touch-action: none;
+      -webkit-user-select: none;
       user-select: none;
     }
 
@@ -918,9 +919,12 @@
       display: flex;
       flex-direction: column;
       box-shadow: 0 18px 36px rgba(36, 22, 14, 0.22);
-      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
-      cursor: pointer;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+      cursor: grab;
       will-change: transform, opacity;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      transform-style: preserve-3d;
     }
 
     .card-3d-inner {
@@ -1712,6 +1716,7 @@
           </div>
         `;
         c3d.addEventListener("click", () => {
+          if (suppressCardClick) return;
           if (i === activeCardIdx) openProduct(prod.id);
           else { activeCardIdx = i; update3DCards(); }
         });
@@ -2001,18 +2006,71 @@
       update3DCards();
     });
 
+    let suppressCardClick = false;
     (function bindSwipe3D() {
       const stage = document.getElementById("cat-3d-stage");
+      let dragging = false;
       let startX = 0;
-      stage.addEventListener("touchstart", (e) => { startX = e.touches[0].clientX; }, { passive: true });
-      stage.addEventListener("touchend", (e) => {
-        if (!currentCatItems.length) return;
-        const dx = e.changedTouches[0].clientX - startX;
-        if (Math.abs(dx) < 35) return;
-        if (dx > 0) activeCardIdx = (activeCardIdx + 1) % currentCatItems.length;
-        else activeCardIdx = (activeCardIdx - 1 + currentCatItems.length) % currentCatItems.length;
-        update3DCards();
+      let currentDx = 0;
+
+      function getActiveCard() {
+        return stage.querySelector(".card-3d.is-active");
+      }
+
+      function onStart(clientX) {
+        if (currentCatItems.length < 2) return;
+        dragging = true;
+        startX = clientX;
+        currentDx = 0;
+        const card = getActiveCard();
+        if (card) card.style.transition = "none";
+      }
+
+      function onMove(clientX, ev) {
+        if (!dragging) return;
+        currentDx = clientX - startX;
+        if (Math.abs(currentDx) > 8 && ev && ev.cancelable) ev.preventDefault();
+        const card = getActiveCard();
+        if (card) {
+          const rot = Math.max(-18, Math.min(18, currentDx * 0.08));
+          const scale = Math.max(0.94, 1 - Math.abs(currentDx) / 1400);
+          card.style.transform = `translateX(${currentDx}px) rotateY(${rot}deg) scale(${scale})`;
+        }
+      }
+
+      function onEnd() {
+        if (!dragging) return;
+        dragging = false;
+        const card = getActiveCard();
+        if (card) {
+          card.style.transition = "";
+          card.style.transform = "";
+        }
+        if (Math.abs(currentDx) >= 28 && currentCatItems.length > 1) {
+          suppressCardClick = true;
+          setTimeout(() => { suppressCardClick = false; }, 120);
+          if (currentDx < 0) {
+            activeCardIdx = (activeCardIdx + 1) % currentCatItems.length;
+          } else {
+            activeCardIdx = (activeCardIdx - 1 + currentCatItems.length) % currentCatItems.length;
+          }
+          update3DCards();
+        }
+        currentDx = 0;
+      }
+
+      stage.addEventListener("touchstart", (e) => {
+        if (e.touches && e.touches.length === 1) onStart(e.touches[0].clientX);
       }, { passive: true });
+      stage.addEventListener("touchmove", (e) => {
+        if (e.touches && e.touches.length === 1) onMove(e.touches[0].clientX, e);
+      }, { passive: false });
+      stage.addEventListener("touchend", onEnd, { passive: true });
+      stage.addEventListener("touchcancel", onEnd, { passive: true });
+
+      stage.addEventListener("mousedown", (e) => onStart(e.clientX));
+      window.addEventListener("mousemove", (e) => { if (dragging) onMove(e.clientX, e); });
+      window.addEventListener("mouseup", () => { if (dragging) onEnd(); });
     })();
 
     document.getElementById("btn-toggle-cat-mode").addEventListener("click", () => {
