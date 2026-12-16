@@ -677,9 +677,20 @@
     .cat-grid-2x2 {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(118px, 1fr);
       gap: 10px;
       flex: 1;
       min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2px;
+    }
+    .cat-grid-2x2.many-cats {
+      grid-auto-rows: 132px;
+      align-content: start;
+    }
+    .cat-card-visual.span-full {
+      grid-column: span 2;
     }
 
     .cat-card-visual {
@@ -747,13 +758,9 @@
     }
 
     .cat-card-badge {
-      font-size: 10px;
-      font-weight: 800;
-      color: #8a4b00;
-      background: #fdf0d5;
-      border: 1px solid #ecc98a;
-      padding: 1px 8px;
-      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
     }
 
     /* Quick Category Tabs in Category View */
@@ -977,27 +984,20 @@
       justify-content: space-between;
       gap: 6px;
       padding-top: 6px;
-      border-top: 1px dashed var(--border);
+      border-top: 1px solid rgba(223, 203, 168, 0.7);
       flex-shrink: 0;
     }
 
     .card-3d-price {
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 800;
-      color: #8a4b00;
-      background: #fdf0d5;
-      border: 1px solid #ecc98a;
-      padding: 3px 9px;
-      border-radius: 999px;
+      color: var(--cocoa);
     }
 
     .card-3d-cta {
-      font-size: 10.5px;
-      font-weight: 800;
-      color: var(--gold-light);
-      background: var(--cocoa);
-      padding: 4px 10px;
-      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--gold-dark);
     }
 
     .card-3d.is-active {
@@ -1476,30 +1476,44 @@
         if (rows.length < 2) return;
         const headers = rows[0].map(h => h.trim().toLowerCase());
         const idx = (name) => headers.indexOf(name);
-        const iId = idx("id"), iCat = idx("catid"), iTitle = idx("title"), iPrice = idx("price"), iIng = idx("ingredients"), iDesc = idx("desc"), iImg = idx("img");
+        const iId = idx("id"), iCat = idx("catid"), iCatTitle = idx("cattitle"), iTitle = idx("title"), iPrice = idx("price"), iIng = idx("ingredients"), iDesc = idx("desc"), iImg = idx("img");
         if (iTitle < 0 || iPrice < 0) return;
         const parsed = [];
+        const catMap = new Map();
         for (let r = 1; r < rows.length; r++) {
           const cols = rows[r];
           const title = (cols[iTitle] || "").trim();
           const price = (cols[iPrice] || "").trim();
           if (!title || !price) continue;
-          const catId = (iCat >= 0 && cols[iCat] ? cols[iCat].trim() : "croissant");
-          const catObj = catalog.categories.find(c => c.id === catId) || catalog.categories[0];
+          const catId = (iCat >= 0 && cols[iCat] ? cols[iCat].trim() : "general") || "general";
+          const defaultCat = DEFAULT_CATALOG.categories.find(c => c.id === catId);
+          const customCatTitle = (iCatTitle >= 0 && cols[iCatTitle] ? cols[iCatTitle].trim() : "");
           const existing = catalog.products.find(p => p.id === (iId >= 0 ? (cols[iId] || "").trim() : ""));
           const rawImg = iImg >= 0 && cols[iImg] ? cols[iImg].trim() : "";
+          const prodImg = rawImg || (existing ? existing.img : (defaultCat ? defaultCat.hero : DEFAULT_CATALOG.categories[0].hero));
+          if (!catMap.has(catId)) {
+            catMap.set(catId, {
+              id: catId,
+              title: customCatTitle || (defaultCat ? defaultCat.title : catId),
+              subtitle: defaultCat ? defaultCat.subtitle : "پخت تازه و روزانه با بهترین مواد اولیه قنادی",
+              hero: rawImg || (defaultCat ? defaultCat.hero : prodImg)
+            });
+          } else if (customCatTitle) {
+            catMap.get(catId).title = customCatTitle;
+          }
           const ingStr = iIng >= 0 && cols[iIng] ? cols[iIng].trim() : "";
           parsed.push({
             id: (iId >= 0 && cols[iId] ? cols[iId].trim() : "gs_" + r),
-            catId: catObj.id,
+            catId,
             title,
             price,
-            img: rawImg || (existing ? existing.img : catObj.hero),
+            img: prodImg,
             ingredients: ingStr ? ingStr.split(/[،,|]/).map(s => s.trim()).filter(Boolean) : ["تهیه‌شده با کره حیوانی و مواد تازه"],
             desc: (iDesc >= 0 && cols[iDesc] ? cols[iDesc].trim() : "پخت روزانه با بهترین متریال قنادی.")
           });
         }
         if (parsed.length > 0) {
+          catalog.categories = Array.from(catMap.values());
           catalog.products = parsed;
           if (currentView === "menu") renderMenu();
           else if (currentView === "category" && currentCatId) openCategory(currentCatId, false);
@@ -1582,11 +1596,14 @@
     function renderMenu() {
       const container = document.getElementById("menu-categories");
       container.innerHTML = "";
-      catalog.categories.forEach(cat => {
+      const totalCats = catalog.categories.length;
+      container.classList.toggle("many-cats", totalCats > 4);
+      catalog.categories.forEach((cat, idx) => {
         const count = catalog.products.filter(p => p.catId === cat.id).length;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "cat-card-visual";
+        const isLastOdd = totalCats > 2 && totalCats % 2 === 1 && idx === totalCats - 1;
+        btn.className = "cat-card-visual" + (isLastOdd ? " span-full" : "");
         btn.innerHTML = `
           <div class="cat-card-inner">
             <img src="${cat.hero}" alt="${cat.title}">
@@ -1643,9 +1660,13 @@
         else if (n > 1 && i === (activeCardIdx + 1) % n) card.classList.add("is-next");
         else card.classList.add("is-far");
       });
-      dots.querySelectorAll(".carousel-dot").forEach((d, i) => {
-        d.classList.toggle("active", i === activeCardIdx);
-      });
+      if (n > 7) {
+        dots.innerHTML = `<span style="font-size:11px;font-weight:800;color:var(--cocoa);">${activeCardIdx + 1} از ${n}</span>`;
+      } else {
+        dots.querySelectorAll(".carousel-dot").forEach((d, i) => {
+          d.classList.toggle("active", i === activeCardIdx);
+        });
+      }
     }
 
     function openCategory(catId, pushHistory = true) {
@@ -1681,13 +1702,12 @@
         c3d.className = "card-3d";
         c3d.innerHTML = `
           <div class="card-3d-inner">
-            <span class="card-3d-kicker">SHIRINI DAGH • MENU</span>
             <img src="${prod.img}" alt="${prod.title}" class="card-3d-img">
             <h3 class="card-3d-title">${prod.title}</h3>
             <p class="card-3d-desc">${prod.desc}</p>
             <div class="card-3d-foot">
               <span class="card-3d-price">${prod.price}</span>
-              <span class="card-3d-cta">متریال و سفارش ←</span>
+              <span class="card-3d-cta">جزئیات و سفارش ←</span>
             </div>
           </div>
         `;
@@ -1722,6 +1742,19 @@
         list.appendChild(card);
       });
 
+      const wrap3d = document.getElementById("cat-3d-wrap");
+      const btnMode = document.getElementById("btn-toggle-cat-mode");
+      if (currentCatItems.length > 5) {
+        catViewMode = "list";
+        wrap3d.classList.add("hidden-view");
+        list.classList.remove("hidden-view");
+        btnMode.textContent = "نمای سه‌بعدی";
+      } else {
+        catViewMode = "3d";
+        list.classList.add("hidden-view");
+        wrap3d.classList.remove("hidden-view");
+        btnMode.textContent = "نمای لیست";
+      }
       switchView("category", pushHistory);
     }
 
@@ -2180,10 +2213,12 @@
 
     document.getElementById("btn-dl-csv").addEventListener("click", () => {
       const esc = (s) => '"' + String(s || "").replace(/"/g, '""') + '"';
-      const lines = ["id,catId,title,price,ingredients,desc,img"];
+      const lines = ["id,catId,catTitle,title,price,ingredients,desc,img"];
       catalog.products.forEach(p => {
+        const catObj = catalog.categories.find(c => c.id === p.catId);
+        const catTitle = catObj ? catObj.title : p.catId;
         const imgVal = p.img && p.img.startsWith("http") ? p.img : "";
-        lines.push([esc(p.id), esc(p.catId), esc(p.title), esc(p.price), esc((p.ingredients || []).join(" | ")), esc(p.desc), esc(imgVal)].join(","));
+        lines.push([esc(p.id), esc(p.catId), esc(catTitle), esc(p.title), esc(p.price), esc((p.ingredients || []).join(" | ")), esc(p.desc), esc(imgVal)].join(","));
       });
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
