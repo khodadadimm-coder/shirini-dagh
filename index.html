@@ -919,7 +919,7 @@
       display: flex;
       flex-direction: column;
       box-shadow: 0 18px 36px rgba(36, 22, 14, 0.22);
-      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
+      transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.55s ease, filter 0.55s ease;
       cursor: grab;
       will-change: transform, opacity;
       backface-visibility: hidden;
@@ -1007,18 +1007,21 @@
     .card-3d.is-active {
       transform: translateX(0) translateZ(0) rotateY(0deg) scale(1);
       opacity: 1;
+      filter: brightness(1);
       z-index: 4;
     }
 
     .card-3d.is-prev {
-      transform: translateX(54%) translateZ(-120px) rotateY(-20deg) scale(0.84);
-      opacity: 0.72;
+      transform: translateX(54%) translateZ(-130px) rotateY(-18deg) scale(0.85);
+      opacity: 0.78;
+      filter: brightness(0.93);
       z-index: 2;
     }
 
     .card-3d.is-next {
-      transform: translateX(-54%) translateZ(-120px) rotateY(20deg) scale(0.84);
-      opacity: 0.72;
+      transform: translateX(-54%) translateZ(-130px) rotateY(18deg) scale(0.85);
+      opacity: 0.78;
+      filter: brightness(0.93);
       z-index: 2;
     }
 
@@ -2032,9 +2035,10 @@
         if (Math.abs(currentDx) > 8 && ev && ev.cancelable) ev.preventDefault();
         const card = getActiveCard();
         if (card) {
-          const rot = Math.max(-18, Math.min(18, currentDx * 0.08));
-          const scale = Math.max(0.94, 1 - Math.abs(currentDx) / 1400);
-          card.style.transform = `translateX(${currentDx}px) rotateY(${rot}deg) scale(${scale})`;
+          const dampDx = currentDx * 0.68;
+          const rot = Math.max(-14, Math.min(14, dampDx * 0.06));
+          const scale = Math.max(0.95, 1 - Math.abs(dampDx) / 1600);
+          card.style.transform = `translateX(${dampDx}px) rotateY(${rot}deg) scale(${scale})`;
         }
       }
 
@@ -2046,7 +2050,7 @@
           card.style.transition = "";
           card.style.transform = "";
         }
-        if (Math.abs(currentDx) >= 28 && currentCatItems.length > 1) {
+        if (Math.abs(currentDx) >= 42 && currentCatItems.length > 1) {
           suppressCardClick = true;
           setTimeout(() => { suppressCardClick = false; }, 120);
           if (currentDx < 0) {
